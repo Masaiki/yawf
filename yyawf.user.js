@@ -2,7 +2,7 @@
 // @name              yyawf
 // @description       Under construction
 // @namespace         https://github.com/tiansh
-// @version           0.0.11
+// @version           0.0.12
 // @match             *://*.weibo.com/*
 // @noframes
 // @run-at            document-start
@@ -377,6 +377,57 @@ const payload = (Array(35).fill('\n').join('') + 'void(' + function (config, mes
         runLifecycleListeners('updated', this?._);
       }
     });
+  });
+  //#endregion
+
+  //#region 首页
+  const getHomeRouteForNewest = () => {
+    const uid = $CONFIG.user?.idstr;
+    if (!uid) return null;
+    return {
+      path: '/mygroups',
+      query: { gid: '11000' + uid },
+    };
+  };
+  const isHomeRoute = route => {
+    route = route?.value ?? route;
+    if (!route) return false;
+    if (route.name === 'home') return true;
+    if (route.path === '/' || route.fullPath === '/') return true;
+    return false;
+  };
+  const routeToNewestFeeds = router => {
+    const target = getHomeRouteForNewest();
+    if (!target || !router) return;
+    if (isHomeRoute(router.currentRoute)) {
+      router.replace(target).catch?.(error => log('首页跳转最新微博失败', error));
+    }
+    router.beforeEach?.((to, from, next) => {
+      if (isHomeRoute(to)) next(target);
+      else next();
+    });
+  };
+  const navToNewestFeeds = app => {
+    const uid = $CONFIG.user?.idstr;
+    const bus = app.config.globalProperties.$Bus;
+    if (!uid || !bus?.$on || !bus?.$emit) return;
+    const targetGid = '11000' + uid;
+    bus.$on('handleHomeNav', function (data, index, source) {
+      if (data?.yawf_Trigger) return;
+      if (data?.gid?.startsWith?.('10001')) {
+        bus.$emit('handleHomeNav', {
+          gid: targetGid,
+          title: '最新微博',
+          api: '/ajax/feed/friendstimeline',
+          yawf_Trigger: true,
+        }, index ?? 1, source ?? 'left');
+      }
+    });
+  };
+  appReady.then(app => {
+    if (!getConfigBoolean('feed::homepageNewest')) return;
+    routeToNewestFeeds(app.config.globalProperties.$router);
+    navToNewestFeeds(app);
   });
   //#endregion
 
@@ -1388,6 +1439,11 @@ label:hover .yawf-checkbox-wrap .yawf-checkbox-icon,
 const CONFIG_TEMPLATE = /* html */`
 <yawf-tabs>
   <yawf-tab name="微博过滤">
+    <yawf-group name="首页">
+      <yawf-rule id="feed::homepageNewest">
+        <yawf-checkbox key="feed::homepageNewest">使用最新微博代替首页</yawf-checkbox>
+      </yawf-rule>
+    </yawf-group>
     <yawf-group name="过滤规则">
       <yawf-rule id="filter::keywords">
         <div>关键字 <yawf-strings-input key="filter::keywords" /></div>
